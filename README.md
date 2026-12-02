@@ -55,6 +55,6 @@ The `drive.file` permission only lets the extension see files it created itself.
 
 - **Re-login after about 7 days.** While the consent screen is in "Testing", Google expires the permission after about a week. When that happens the icon shows a red **!**, and the popup says "Not connected". Click **Reconnect**. To stop this, publish the consent screen to "In production". For the `drive.file` scope that doesn't need Google's verification, though users will see the unverified warning.
 - **Old saves are deleted permanently**, not moved to the Drive trash.
-- **Chrome Web Store:** the store gives the extension its own ID and replaces the `key`. Before you publish, remove `key` from `manifest.json`, upload the extension, then create a second Chrome Extension OAuth client for the store's ID and put that Client ID in the version you upload.
+- **Chrome Web Store:** see [store/PUBLISHING.md](store/PUBLISHING.md). Once it's published, users just install it and click Connect. The Google Cloud setup is only for you, the developer.
 - Uploads happen one at a time. If saves come in faster than they upload, only the newest waiting save is uploaded.
 - Only Chrome is supported. `chrome.identity.getAuthToken` doesn't work in Edge or Brave.
