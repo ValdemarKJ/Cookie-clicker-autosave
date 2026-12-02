@@ -8,7 +8,7 @@
 <body>
   <div class="frame">
     <header>
-      <div class="cookie" aria-hidden="true"></div>
+      <img class="cookie" src="icons/icon128.png" alt="">
       <div>
         <h1>Cloud Saves</h1>
         <div class="sub">to Google Drive</div>
@@ -20,12 +20,45 @@
     <div class="buttons">
       <button id="connect" class="fancy" hidden>Connect Google Drive</button>
       <button id="saveNow" class="fancy">Save now</button>
-      <button id="openFolder" class="fancy small" hidden>Open folder</button>
     </div>
 
-    <div class="divider"></div>
-    <h2>Last 10 saves</h2>
-    <ul id="list" class="list"><li class="empty">—</li></ul>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="recent" role="tab">Recent</button>
+      <button class="tab" data-tab="favs" role="tab">Favourites</button>
+      <button class="tab" data-tab="settings" role="tab">Settings</button>
+    </nav>
+
+    <section id="tab-recent" class="panel">
+      <p class="hint">Your 10 newest saves. Older ones are deleted. ★ a save to keep it forever.</p>
+      <ul id="recentList" class="list"><li class="empty">—</li></ul>
+    </section>
+
+    <section id="tab-favs" class="panel" hidden>
+      <p class="hint">Favourites are never deleted.</p>
+      <ul id="favList" class="list"><li class="empty">—</li></ul>
+    </section>
+
+    <section id="tab-settings" class="panel" hidden>
+      <label class="field">
+        <span>Drive folder</span>
+        <div class="row">
+          <input id="folderInput" type="text" maxlength="200" spellcheck="false" placeholder="Cookie Clicker Cloud Saves">
+          <button id="folderSave" class="fancy small">Save</button>
+        </div>
+      </label>
+      <p class="hint">Type a name to rename the folder, or a path like <i>Games/Cookie Clicker</i> to move it there.
+        To put it inside one of your own Drive folders, drag it there in Google Drive. It keeps working.</p>
+      <button id="openFolder" class="fancy small">Open folder in Drive</button>
+
+      <label class="field">
+        <span>This device's name</span>
+        <div class="row">
+          <input id="deviceInput" type="text" maxlength="40" spellcheck="false">
+          <button id="deviceSave" class="fancy small">Save</button>
+        </div>
+      </label>
+      <p class="hint">Shown next to each save, so you can tell which computer it came from.</p>
+    </section>
   </div>
   <script src="popup.js"></script>
 </body>

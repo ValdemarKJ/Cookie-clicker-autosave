@@ -2,7 +2,7 @@
 
 body {
   margin: 0;
-  width: 320px;
+  width: 350px;
   font-family: Georgia, 'Times New Roman', serif;
   color: #fff;
   background:
@@ -24,16 +24,8 @@ body {
 header { display: flex; align-items: center; gap: 10px; }
 
 .cookie {
-  width: 46px; height: 46px; flex: none;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 30% 32%, #4a2a12 0 4px, transparent 5px),
-    radial-gradient(circle at 64% 26%, #4a2a12 0 3px, transparent 4px),
-    radial-gradient(circle at 56% 60%, #4a2a12 0 4px, transparent 5px),
-    radial-gradient(circle at 28% 66%, #4a2a12 0 3px, transparent 4px),
-    radial-gradient(circle at 76% 72%, #4a2a12 0 2.5px, transparent 3.5px),
-    radial-gradient(circle at 40% 35%, #e9b46a, #c98a3c 65%, #8c5a22);
-  box-shadow: 0 2px 6px rgba(0,0,0,.8), inset -3px -4px 6px rgba(0,0,0,.25);
+  width: 52px; height: 52px; flex: none;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,.7));
   animation: wobble 6s ease-in-out infinite;
 }
 @keyframes wobble { 0%,100% { transform: rotate(0); } 50% { transform: rotate(8deg) scale(1.04); } }
@@ -88,10 +80,46 @@ h2 { margin: 6px 0 6px; font-size: 14px; font-variant: small-caps; color: #fe9; 
 }
 .list li:nth-child(odd) { background: rgba(255,255,255,.03); }
 .list li .info { flex: 1; min-width: 0; }
-.list li .when { color: #fff; }
 .list li .who  { color: #bbb; font-size: 11px; font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list li.empty { justify-content: center; color: #999; font-style: italic; }
-.list li.newest .when::after { content: ' ★'; color: #fe9; }
 
 .list::-webkit-scrollbar { width: 6px; }
 .list::-webkit-scrollbar-thumb { background: #6b4a2b; border-radius: 3px; }
+
+/* ---------- tabs ---------- */
+.tabs { display: flex; margin: 12px -4px 6px; border-bottom: 2px solid #6b4a2b; }
+.tab {
+  flex: 1; font: inherit; font-size: 13px; font-variant: small-caps;
+  color: #ccc; text-shadow: inherit; cursor: pointer;
+  background: transparent; border: 0; padding: 5px 0 6px;
+  border-bottom: 3px solid transparent; margin-bottom: -2px;
+}
+.tab:hover { color: #fff; }
+.tab.active { color: #fe9; border-bottom-color: #c9a76b; }
+
+.hint { margin: 4px 0 6px; font-size: 11px; color: #aaa; font-style: italic; line-height: 1.35; }
+
+/* ---------- save rows ---------- */
+.list li .title { color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list li .who { color: #bbb; font-size: 11px; font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icon {
+  font: inherit; font-size: 15px; line-height: 1; width: 22px; height: 22px; padding: 0;
+  background: transparent; border: 0; color: #aaa; cursor: pointer; text-shadow: inherit; flex: none;
+}
+.icon:hover { color: #fff; }
+.icon.star.on { color: #fd4; }
+.icon.star:hover { color: #fd4; }
+.list li .rename {
+  width: 100%; font: inherit; font-size: 12.5px; padding: 2px 4px;
+  color: #fff; background: #000a; border: 1px solid #c9a76b; border-radius: 2px;
+}
+
+/* ---------- settings ---------- */
+.field { display: block; margin-top: 10px; }
+.field > span { display: block; font-size: 12.5px; color: #fe9; font-variant: small-caps; margin-bottom: 3px; }
+.row { display: flex; gap: 6px; }
+.row input {
+  flex: 1; min-width: 0; font: inherit; font-size: 12.5px; padding: 4px 6px;
+  color: #fff; background: #000a; border: 1px solid #6b4a2b; border-radius: 2px;
+}
+.row input:focus { outline: none; border-color: #c9a76b; }

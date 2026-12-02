@@ -1,10 +1,13 @@
-// Background service worker: uploads saves to Google Drive and keeps the newest 10.
+// Background service worker: uploads saves to Google Drive, keeps the newest
+// 10 (favourites are kept forever), and handles rename / favourite / folder.
 
 const KEEP = 10;
-const FOLDER_NAME = 'Cookie Clicker Cloud Saves';
+const DEFAULT_FOLDER = 'Cookie Clicker Cloud Saves';
 const GAME_URL = 'https://orteil.dashnet.org/cookieclicker/*';
 const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,createdTime';
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
+const ROOT_MARK = "appProperties has { key='ccsRoot' and value='1' }";
 
 // ---------- auth ----------
 
@@ -40,28 +43,82 @@ async function drive(url, opts = {}, interactive = false) {
   }
 }
 
+const json = (body) => ({ method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+async function findFiles(q, fields = 'files(id,name)') {
+  const url = `${API}/files?q=${encodeURIComponent(q)}&fields=${encodeURIComponent(fields)}&spaces=drive&pageSize=10`;
+  return (await (await drive(url)).json()).files || [];
+}
+
+// ---------- small helpers ----------
+
+// Drive limits each appProperty to 124 bytes (key + value, UTF-8).
+function fitBytes(str, maxBytes) {
+  const enc = new TextEncoder();
+  let s = String(str || '');
+  while (enc.encode(s).length > maxBytes) s = s.slice(0, -1);
+  return s;
+}
+
+const cleanName = (s) => String(s || '').replace(/[\\/:*?"<>|]/g, '').trim();
+
+function stamp(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`;
+}
+
+async function getDeviceName() {
+  const { deviceName } = await chrome.storage.local.get('deviceName');
+  if (deviceName) return deviceName;
+  const platform = (navigator.userAgentData && navigator.userAgentData.platform) || 'this computer';
+  return `Chrome on ${platform}`;
+}
+
+async function sha256(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// ---------- one queue for every Drive change (prevents prune races) ----------
+
+let chain = Promise.resolve();
+function serial(fn) {
+  const run = chain.then(fn, fn);
+  chain = run.catch(() => {});
+  return run;
+}
+
 // ---------- folder ----------
+// The save folder is tagged with appProperties ccsRoot=1, so every device finds
+// the same folder even after it was renamed or moved.
 
 async function getFolderId(interactive = false) {
   const { folderId } = await chrome.storage.local.get('folderId');
   if (folderId) return folderId;
 
-  const q = `name='${FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`;
-  const found = await (await drive(`${API}/files?q=${encodeURIComponent(q)}&fields=files(id)&spaces=drive`, {}, interactive)).json();
-  let id = found.files && found.files[0] && found.files[0].id;
+  if (interactive) await getToken(true);
+  let found = await findFiles(`${ROOT_MARK} and mimeType='${FOLDER_MIME}' and trashed=false`);
+  let id = found[0] && found[0].id;
+
+  if (!id) {
+    // older versions made the folder without the tag
+    found = await findFiles(`name='${DEFAULT_FOLDER}' and mimeType='${FOLDER_MIME}' and trashed=false`);
+    id = found[0] && found[0].id;
+    if (id) await drive(`${API}/files/${id}`, json({ appProperties: { ccsRoot: '1' } }));
+  }
   if (!id) {
     const created = await (await drive(`${API}/files?fields=id`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: FOLDER_NAME, mimeType: 'application/vnd.google-apps.folder' })
-    }, interactive)).json();
+      body: JSON.stringify({ name: DEFAULT_FOLDER, mimeType: FOLDER_MIME, appProperties: { ccsRoot: '1' } })
+    })).json();
     id = created.id;
   }
   await chrome.storage.local.set({ folderId: id });
   return id;
 }
 
-// Runs fn(folderId); if the cached folder was deleted, recreate it and retry once.
+// Runs fn(folderId); if the cached folder is gone, find/create it again and retry once.
 async function withFolder(fn, interactive = false) {
   try {
     return await fn(await getFolderId(interactive));
@@ -72,26 +129,75 @@ async function withFolder(fn, interactive = false) {
   }
 }
 
+async function getFolderInfo() {
+  return withFolder(async (id) => {
+    const f = await (await drive(`${API}/files/${id}?fields=id,name,trashed`)).json();
+    if (f.trashed) { const e = new Error('trashed'); e.status = 404; throw e; }
+    return { id, name: f.name, url: `https://drive.google.com/drive/folders/${id}` };
+  });
+}
+
+// "Games/Cookie Clicker" -> folders the extension makes. A plain name only renames
+// the folder and leaves it wherever it is (even inside the user's own folders).
+async function setFolderPath(path) {
+  const parts = String(path).split('/').map(cleanName).filter(Boolean);
+  if (!parts.length) throw new Error('Type a folder name');
+  const name = parts.pop();
+
+  return withFolder(async (folderId) => {
+    let url = `${API}/files/${folderId}?fields=id,name`;
+    if (parts.length) {
+      let parent = 'root';
+      for (const seg of parts) {
+        const q = `name='${seg.replace(/'/g, "\\'")}' and '${parent}' in parents and mimeType='${FOLDER_MIME}' and trashed=false`;
+        const hit = (await findFiles(q))[0];
+        parent = hit ? hit.id : (await (await drive(`${API}/files?fields=id`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: seg, mimeType: FOLDER_MIME, parents: [parent] })
+        })).json()).id;
+      }
+      const cur = await (await drive(`${API}/files/${folderId}?fields=parents`)).json();
+      const old = (cur.parents || []).filter((p) => p !== parent).join(',');
+      url += `&addParents=${parent}` + (old ? `&removeParents=${old}` : '');
+    }
+    try {
+      await drive(url, json({ name }));
+    } catch (e) {
+      if (e.status === 403) throw new Error("Drive didn't allow moving the folder out of its current place. Move it yourself in Google Drive, or type just a name to rename it.");
+      throw e;
+    }
+    return getFolderInfo();
+  });
+}
+
 // ---------- saves ----------
 
 async function listSaves(folderId) {
-  const q = `'${folderId}' in parents and trashed=false`;
-  const url = `${API}/files?q=${encodeURIComponent(q)}&orderBy=createdTime desc&pageSize=100` +
-    `&fields=files(id,name,createdTime,size,appProperties)`;
-  const data = await (await drive(url)).json();
-  return data.files || [];
+  const files = [];
+  let pageToken = '';
+  do {
+    const q = `'${folderId}' in parents and trashed=false and mimeType!='${FOLDER_MIME}'`;
+    const url = `${API}/files?q=${encodeURIComponent(q)}&orderBy=createdTime desc&pageSize=200` +
+      `&fields=nextPageToken,files(id,name,createdTime,appProperties)` + (pageToken ? `&pageToken=${pageToken}` : '');
+    const data = await (await drive(url)).json(); // throws on failure -> no prune from a partial list
+    files.push(...(data.files || []));
+    pageToken = data.nextPageToken || '';
+  } while (pageToken);
+  return files;
 }
 
-function stamp(d) {
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`;
-}
+const isFav = (f) => !!(f.appProperties && f.appProperties.fav === '1');
 
 async function uploadSave(code, bakery) {
-  const name = `${bakery.replace(/[\\/:*?"<>|]/g, '').slice(0, 40) || 'Bakery'} - ${stamp(new Date())}.txt`;
+  const device = await getDeviceName();
+  const name = `${cleanName(bakery).slice(0, 40) || 'Bakery'} - ${stamp(new Date())}.txt`;
   return withFolder(async (folderId) => {
     const boundary = 'cookie' + Math.random().toString(36).slice(2);
-    const meta = { name, parents: [folderId], mimeType: 'text/plain', appProperties: { bakery: bakery.slice(0, 100) } };
+    const meta = {
+      name, parents: [folderId], mimeType: 'text/plain',
+      appProperties: { bakery: fitBytes(bakery, 110), device: fitBytes(device, 110) }
+    };
     const body =
       `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n` +
       `--${boundary}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${code}\r\n--${boundary}--`;
@@ -101,27 +207,21 @@ async function uploadSave(code, bakery) {
       body
     })).json();
 
-    // Keep only the newest KEEP saves; delete the rest permanently.
-    const all = await listSaves(folderId);
-    for (const old of all.slice(KEEP)) {
-      try { await drive(`${API}/files/${old.id}`, { method: 'DELETE' }); }
+    // Keep the newest KEEP non-favourite saves; delete the rest permanently.
+    const old = (await listSaves(folderId)).filter((f) => !isFav(f)).slice(KEEP);
+    for (const f of old) {
+      try { await drive(`${API}/files/${f.id}`, { method: 'DELETE' }); }
       catch (e) { if (e.status !== 404) console.warn('prune failed', e); }
     }
     return file;
   });
 }
 
-async function sha256(text) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 // ---------- status + badge ----------
 
 async function setStatus(patch) {
   const { status = {} } = await chrome.storage.local.get('status');
-  const next = { ...status, ...patch };
-  await chrome.storage.local.set({ status: next });
+  await chrome.storage.local.set({ status: { ...status, ...patch } });
   if (patch.error) {
     chrome.action.setBadgeBackgroundColor({ color: '#c0392b' });
     chrome.action.setBadgeText({ text: '!' });
@@ -131,37 +231,35 @@ async function setStatus(patch) {
   }
 }
 
-// ---------- upload queue (one at a time, only the newest waiting save is kept) ----------
+// ---------- upload queue (only the newest waiting save is kept) ----------
 
 let pending = null;
-let running = false;
+let waiting = false;
 
 function queueSave(code, bakery) {
   pending = { code, bakery };
-  if (!running) runQueue();
-}
-
-async function runQueue() {
-  running = true;
-  while (pending) {
-    const { code, bakery } = pending;
+  if (waiting) return;
+  waiting = true;
+  serial(async () => {
+    waiting = false;
+    const job = pending;
     pending = null;
+    if (!job) return;
     try {
-      const hash = await sha256(code);
+      const hash = await sha256(job.code);
       const { lastHash } = await chrome.storage.local.get('lastHash');
-      if (hash === lastHash) continue; // nothing changed since the last upload
-      const file = await uploadSave(code, bakery);
+      if (hash === lastHash) return; // nothing changed since the last upload
+      const file = await uploadSave(job.code, job.bakery);
       await chrome.storage.local.set({ lastHash: hash });
-      await setStatus({ lastSave: { time: Date.now(), name: file.name, bakery }, error: null, needsAuth: false });
+      await setStatus({ lastSave: { time: Date.now(), name: file.name }, error: null, needsAuth: false });
     } catch (e) {
       console.warn('[Cookie Cloud Saves] upload failed', e);
       await setStatus({ error: { time: Date.now(), msg: e.message }, needsAuth: e instanceof AuthError });
     }
-  }
-  running = false;
+  });
 }
 
-// ---------- messages ----------
+// ---------- page scripts ----------
 
 async function findGameTab() {
   const tabs = await chrome.tabs.query({ url: GAME_URL });
@@ -191,6 +289,8 @@ chrome.runtime.onInstalled.addListener(async () => {
   }
 });
 
+// ---------- messages ----------
+
 async function handle(msg) {
   switch (msg.type) {
     case 'gameSaved':
@@ -199,8 +299,7 @@ async function handle(msg) {
 
     case 'status': {
       const { status = {} } = await chrome.storage.local.get('status');
-      const tab = await findGameTab();
-      return { ok: true, status, gameOpen: !!tab, busy: running };
+      return { ok: true, status, gameOpen: !!(await findGameTab()), deviceName: await getDeviceName() };
     }
 
     case 'connect': {
@@ -213,7 +312,34 @@ async function handle(msg) {
 
     case 'list': {
       const files = await withFolder((id) => listSaves(id));
-      return { ok: true, files: files.slice(0, KEEP) };
+      return { ok: true, files, keep: KEEP };
+    }
+
+    case 'favourite':
+      return serial(async () => {
+        await drive(`${API}/files/${encodeURIComponent(msg.id)}`, json({ appProperties: { fav: msg.fav ? '1' : null } }));
+        return { ok: true };
+      });
+
+    case 'rename':
+      return serial(async () => {
+        const name = cleanName(msg.name).slice(0, 100);
+        if (!name) throw new Error('Type a name');
+        await drive(`${API}/files/${encodeURIComponent(msg.id)}`, json({ name: name + '.txt', appProperties: { custom: '1' } }));
+        return { ok: true };
+      });
+
+    case 'folderInfo':
+      return { ok: true, folder: await getFolderInfo() };
+
+    case 'setFolder':
+      return serial(async () => ({ ok: true, folder: await setFolderPath(msg.path) }));
+
+    case 'setDevice': {
+      const name = String(msg.name || '').trim().slice(0, 40);
+      if (name) await chrome.storage.local.set({ deviceName: name });
+      else await chrome.storage.local.remove('deviceName');
+      return { ok: true, deviceName: await getDeviceName() };
     }
 
     case 'saveNow': {
@@ -231,11 +357,6 @@ async function handle(msg) {
       // the game re-saves right after loading; don't skip that upload as a duplicate
       await chrome.storage.local.remove('lastHash');
       return { ok: true };
-    }
-
-    case 'folderLink': {
-      const { folderId } = await chrome.storage.local.get('folderId');
-      return { ok: true, url: folderId ? `https://drive.google.com/drive/folders/${folderId}` : null };
     }
   }
   return { ok: false, error: 'unknown message' };
