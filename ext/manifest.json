@@ -23,7 +23,8 @@
   },
   "permissions": [
     "identity",
-    "storage"
+    "storage",
+    "scripting"
   ],
   "host_permissions": [
     "https://orteil.dashnet.org/cookieclicker/*"

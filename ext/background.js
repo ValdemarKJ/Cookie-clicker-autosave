@@ -168,6 +168,29 @@ async function findGameTab() {
   return tabs.find((t) => t.active) || tabs[0] || null;
 }
 
+// Chrome only adds content scripts to pages loaded after the extension, so a
+// game tab that was already open gets the scripts injected here instead.
+async function injectInto(tabId) {
+  await chrome.scripting.executeScript({ target: { tabId }, files: ['hook.js'], world: 'MAIN' });
+  await chrome.scripting.executeScript({ target: { tabId }, files: ['relay.js'] });
+}
+
+async function sendToGame(tabId, msg) {
+  try {
+    return await chrome.tabs.sendMessage(tabId, msg);
+  } catch (e) {
+    await injectInto(tabId);
+    await new Promise((r) => setTimeout(r, 600)); // let the hook find Game
+    return chrome.tabs.sendMessage(tabId, msg);
+  }
+}
+
+chrome.runtime.onInstalled.addListener(async () => {
+  for (const tab of await chrome.tabs.query({ url: GAME_URL })) {
+    injectInto(tab.id).catch(() => {});
+  }
+});
+
 async function handle(msg) {
   switch (msg.type) {
     case 'gameSaved':
@@ -196,7 +219,7 @@ async function handle(msg) {
     case 'saveNow': {
       const tab = await findGameTab();
       if (!tab) throw new Error('Open Cookie Clicker first');
-      await chrome.tabs.sendMessage(tab.id, { type: 'saveNow' });
+      await sendToGame(tab.id, { type: 'saveNow' });
       return { ok: true };
     }
 
@@ -204,7 +227,7 @@ async function handle(msg) {
       const tab = await findGameTab();
       if (!tab) throw new Error('Open Cookie Clicker first');
       const code = (await (await drive(`${API}/files/${encodeURIComponent(msg.id)}?alt=media`)).text()).trim();
-      await chrome.tabs.sendMessage(tab.id, { type: 'load', code });
+      await sendToGame(tab.id, { type: 'load', code });
       // the game re-saves right after loading; don't skip that upload as a duplicate
       await chrome.storage.local.remove('lastHash');
       return { ok: true };

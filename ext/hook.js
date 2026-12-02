@@ -2,6 +2,8 @@
 // real save (autosave every 60 s, Ctrl+S, the Options "Save" button) is
 // passed on to the extension. It never changes how the game saves.
 (() => {
+  if (window.__cookieCloudHook) return; // already running in this page
+  window.__cookieCloudHook = true;
   const TAG = 'cookie-cloud-saves';
 
   function post(type, payload) {
