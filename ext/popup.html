@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Cookie Cloud Saves</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="frame">
+    <header>
+      <div class="cookie" aria-hidden="true"></div>
+      <div>
+        <h1>Cloud Saves</h1>
+        <div class="sub">to Google Drive</div>
+      </div>
+    </header>
+
+    <div id="status" class="status">Loading…</div>
+
+    <div class="buttons">
+      <button id="connect" class="fancy" hidden>Connect Google Drive</button>
+      <button id="saveNow" class="fancy">Save now</button>
+      <button id="openFolder" class="fancy small" hidden>Open folder</button>
+    </div>
+
+    <div class="divider"></div>
+    <h2>Last 10 saves</h2>
+    <ul id="list" class="list"><li class="empty">—</li></ul>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
