@@ -8,6 +8,8 @@
   A Chrome extension that backs up your <a href="https://orteil.dashnet.org/cookieclicker/">Cookie Clicker</a> save to your own Google Drive every time the game saves.
 </p>
 
+<p align="center"><a href="https://chromewebstore.google.com/detail/dohjdnjonliflgebkeiakhlcpbifgkmh"><b>➜ Get it on the Chrome Web Store</b></a></p>
+
 ![Screenshot of the extension popup](store/screenshot-1280x800.png)
 
 ## Features
@@ -23,9 +25,9 @@
 
 ## Install
 
-**Chrome Web Store:** coming soon.
+**[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/dohjdnjonliflgebkeiakhlcpbifgkmh)** (recommended). It's one click and updates automatically. Install it on every computer you play on, signed in with the same Google account.
 
-Until it's in the store, you install it from this repository. It takes about two minutes, and Google sign-in works without any setup.
+You can also install it straight from this repository. It takes about two minutes, and Google sign-in works without any setup.
 
 > **Install it on every computer you play on.** Each computer needs its own copy of the extension. All of them connect to the same Google account and share the same save folder, so a save made on one computer can be loaded on another.
 
@@ -67,7 +69,6 @@ Notes:
 - Don't move or delete the folder afterwards, because Chrome loads the extension from it.
 - Don't edit the files in `ext/`. Google sign-in only works with the extension exactly as published here.
 - **Updating:** download the new version (or run `git pull`), then click the reload arrow on Cookie Cloud Saves in `chrome://extensions`.
-- When the Chrome Web Store version is out, you can switch to it and remove this copy. The store version updates automatically.
 
 ## How to use
 
