@@ -41,16 +41,17 @@
     <section id="tab-settings" class="panel" hidden>
       <label class="field">
         <span>Back up to Drive</span>
-        <select id="intervalSelect">
-          <option value="0">Every time the game saves (about once a minute)</option>
-          <option value="5">At most every 5 minutes</option>
-          <option value="10">At most every 10 minutes</option>
-          <option value="30">At most every 30 minutes</option>
-          <option value="60">At most every hour</option>
-          <option value="120">At most every 2 hours</option>
-        </select>
+        <div class="row">
+          <select id="backupMode">
+            <option value="every">Every game save (about once a minute)</option>
+            <option value="minutes">At most every … minutes</option>
+            <option value="saves">Every … game saves</option>
+          </select>
+          <input id="backupN" type="number" min="1" step="1" hidden>
+          <button id="backupSave" class="fancy small" hidden>Save</button>
+        </div>
       </label>
-      <p class="hint" id="intervalHint"></p>
+      <p class="hint" id="backupHint"></p>
 
       <label class="field">
         <span>Drive folder</span>

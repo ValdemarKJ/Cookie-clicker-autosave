@@ -15,7 +15,7 @@
 ## Features
 
 - **Automatic backups.** Your save is uploaded whenever the game saves. That's the autosave every 60 seconds, Ctrl+S, the Save button in Options, or **Save now** in the popup.
-- **Choose how often it backs up.** Every game save (about once a minute), or at most every 5, 10, 30, 60 or 120 minutes. Longer gaps make your 10 saves reach further back, which helps when you only notice a problem (like a dead garden plant) later.
+- **Choose how often it backs up.** Every game save (about once a minute), at most every N minutes, or on every Nth game save. Longer gaps make your 10 saves reach further back, which helps when you only notice a problem (like a dead garden plant) later.
 - **Keeps your 10 newest saves.** Older ones are cleaned up automatically, so the folder never grows.
 - **Favourites.** Star a save to keep it forever. Favourites have their own tab and are never deleted.
 - **Rename saves.** Give important saves a name like "Before first ascension". The name also shows in Google Drive.

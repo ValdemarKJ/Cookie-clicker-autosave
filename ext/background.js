@@ -8,11 +8,21 @@ const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,createdTime';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const ROOT_MARK = "appProperties has { key='ccsRoot' and value='1' }";
-const INTERVALS = [0, 5, 10, 30, 60, 120]; // minutes between uploads; 0 = every game save
+// How often to upload: on every game save, at most every n minutes, or on every n-th game save.
+const LIMITS = { minutes: [1, 1440], saves: [1, 1000] };
 
-async function getInterval() {
-  const { intervalMin = 0 } = await chrome.storage.local.get('intervalMin');
-  return INTERVALS.includes(intervalMin) ? intervalMin : 0;
+function cleanBackup(b) {
+  const mode = b && LIMITS[b.mode] ? b.mode : 'every';
+  if (mode === 'every') return { mode, n: 1 };
+  const [lo, hi] = LIMITS[mode];
+  const n = Math.round(Number(b.n));
+  if (!(n >= lo && n <= hi)) throw new Error(`Type a number from ${lo} to ${hi}`);
+  return { mode, n };
+}
+
+async function getBackup() {
+  const { backup } = await chrome.storage.local.get('backup');
+  try { return cleanBackup(backup); } catch (e) { return { mode: 'every', n: 1 }; }
 }
 
 // The next game save uploads even if the interval hasn't passed (Save now, Load).
@@ -255,17 +265,23 @@ function queueSave(code, bakery) {
     pending = null;
     if (!job) return;
     try {
-      const { lastHash, lastUpload = 0, forceUntil = 0 } =
-        await chrome.storage.local.get(['lastHash', 'lastUpload', 'forceUntil']);
+      const { lastHash, lastUpload = 0, forceUntil = 0, savesSince = 0 } =
+        await chrome.storage.local.get(['lastHash', 'lastUpload', 'forceUntil', 'savesSince']);
       const forced = Date.now() < forceUntil;
-      const interval = await getInterval();
-      // Too soon since the last upload: skip. A later game save (every ~60 s) uploads once it's due.
-      // The 20 s slack stops a 60-s autosave from landing just short of e.g. 5 min.
-      if (!forced && interval && Date.now() - lastUpload < interval * 60000 - 20000) return;
+      const { mode, n } = await getBackup();
+      const count = savesSince + 1; // game saves since the last upload, this one included
+      if (!forced) {
+        // Too soon: skip. A later game save (every ~60 s) uploads once it's due.
+        // The 20 s slack stops a 60-s autosave from landing just short of e.g. 5 min.
+        const due = mode === 'minutes' ? Date.now() - lastUpload >= n * 60000 - 20000
+          : mode === 'saves' ? count >= n
+          : true;
+        if (!due) { await chrome.storage.local.set({ savesSince: count }); return; }
+      }
       const hash = await sha256(job.code);
       if (hash === lastHash) return; // nothing changed since the last upload
       const file = await uploadSave(job.code, job.bakery);
-      await chrome.storage.local.set({ lastHash: hash, lastUpload: Date.now(), forceUntil: 0 });
+      await chrome.storage.local.set({ lastHash: hash, lastUpload: Date.now(), forceUntil: 0, savesSince: 0 });
       await setStatus({ lastSave: { time: Date.now(), name: file.name }, error: null, needsAuth: false });
     } catch (e) {
       console.warn('[Cookie Cloud Saves] upload failed', e);
@@ -314,10 +330,10 @@ async function handle(msg) {
 
     case 'status': {
       const { status = {} } = await chrome.storage.local.get('status');
-      const { lastUpload = 0 } = await chrome.storage.local.get('lastUpload');
+      const { lastUpload = 0, savesSince = 0 } = await chrome.storage.local.get(['lastUpload', 'savesSince']);
       return {
         ok: true, status, gameOpen: !!(await findGameTab()), deviceName: await getDeviceName(),
-        intervalMin: await getInterval(), lastUpload
+        backup: await getBackup(), lastUpload, savesSince
       };
     }
 
@@ -361,11 +377,10 @@ async function handle(msg) {
       return { ok: true, deviceName: await getDeviceName() };
     }
 
-    case 'setInterval': {
-      const min = Number(msg.minutes);
-      if (!INTERVALS.includes(min)) throw new Error('Pick one of the listed intervals');
-      await chrome.storage.local.set({ intervalMin: min });
-      return { ok: true, intervalMin: min };
+    case 'setBackup': {
+      const backup = cleanBackup(msg.backup);
+      await chrome.storage.local.set({ backup });
+      return { ok: true, backup };
     }
 
     case 'saveNow': {
