@@ -16,10 +16,11 @@ Copy-paste source for the Developer Dashboard. Keep this file in sync with the e
 **Description:**
 > Never lose your bakery again.
 >
-> Cookie Cloud Saves copies your Cookie Clicker save to your own Google Drive every time the game saves: the 60-second autosave, Ctrl+S, or the Save button.
+> Cookie Cloud Saves copies your Cookie Clicker save to your own Google Drive every time the game saves: the 60-second autosave, Ctrl+S, or the Save button. Or back up less often, so your saves reach further back.
 >
 > Features:
 > • Automatic cloud backup on every save
+> • Choose how often: every save, every N minutes, or every N game saves
 > • Keeps your 10 newest saves and cleans up older ones
 > • Favourites: star a save to keep it forever
 > • Rename saves, for example "Before first ascension"
