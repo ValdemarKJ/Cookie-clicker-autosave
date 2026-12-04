@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Cookie Cloud Saves",
-  "version": "1.1.0",
-  "description": "Backs up your Cookie Clicker save to Google Drive every time the game saves. Keeps your 10 newest saves plus any favourites.",
+  "version": "1.2.0",
+  "description": "Backs up your Cookie Clicker save to Google Drive as often as you choose. Keeps your 10 newest saves plus any favourites.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA8gJoay7Ez/XR5odVCdYOA6AGN7z09kYsLMFOdKfV8GuTrGxl4sdU2GC18Q8k4pYtbGohhEMQ4mYZ5bP1RMaCgjWdhyEVD2Pd4V1S3v5zqM84N9qBqiv7LCZdrrpRZGmYwsGYcDT4H3L/xczw2gR1BA/8p3i0cMVoydGNctmFB2v/Tx6rICJcZOUHhlAh65jvp4ERYLDMWTbNxBeQTcXlfshR8wKF1n+SeWSoYXFTn3zIlLPPAcdAWhmNQCBeVgsZJBAVKmeB/9Rn89+Nd7Q/PAf1jwiWm9eYtjtdDbPa6+4X4NyTEixv1F+UYgU6u6CyLrl3N0rBxF+3uDT2m2J2/QIDAQAB",
   "icons": {
     "16": "icons/icon16.png",

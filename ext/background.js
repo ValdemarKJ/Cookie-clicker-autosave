@@ -8,6 +8,15 @@ const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,createdTime';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const ROOT_MARK = "appProperties has { key='ccsRoot' and value='1' }";
+const INTERVALS = [0, 5, 10, 30, 60, 120]; // minutes between uploads; 0 = every game save
+
+async function getInterval() {
+  const { intervalMin = 0 } = await chrome.storage.local.get('intervalMin');
+  return INTERVALS.includes(intervalMin) ? intervalMin : 0;
+}
+
+// The next game save uploads even if the interval hasn't passed (Save now, Load).
+const forceNextUpload = () => chrome.storage.local.set({ forceUntil: Date.now() + 30000 });
 
 // ---------- auth ----------
 
@@ -246,11 +255,17 @@ function queueSave(code, bakery) {
     pending = null;
     if (!job) return;
     try {
+      const { lastHash, lastUpload = 0, forceUntil = 0 } =
+        await chrome.storage.local.get(['lastHash', 'lastUpload', 'forceUntil']);
+      const forced = Date.now() < forceUntil;
+      const interval = await getInterval();
+      // Too soon since the last upload: skip. A later game save (every ~60 s) uploads once it's due.
+      // The 20 s slack stops a 60-s autosave from landing just short of e.g. 5 min.
+      if (!forced && interval && Date.now() - lastUpload < interval * 60000 - 20000) return;
       const hash = await sha256(job.code);
-      const { lastHash } = await chrome.storage.local.get('lastHash');
       if (hash === lastHash) return; // nothing changed since the last upload
       const file = await uploadSave(job.code, job.bakery);
-      await chrome.storage.local.set({ lastHash: hash });
+      await chrome.storage.local.set({ lastHash: hash, lastUpload: Date.now(), forceUntil: 0 });
       await setStatus({ lastSave: { time: Date.now(), name: file.name }, error: null, needsAuth: false });
     } catch (e) {
       console.warn('[Cookie Cloud Saves] upload failed', e);
@@ -299,7 +314,11 @@ async function handle(msg) {
 
     case 'status': {
       const { status = {} } = await chrome.storage.local.get('status');
-      return { ok: true, status, gameOpen: !!(await findGameTab()), deviceName: await getDeviceName() };
+      const { lastUpload = 0 } = await chrome.storage.local.get('lastUpload');
+      return {
+        ok: true, status, gameOpen: !!(await findGameTab()), deviceName: await getDeviceName(),
+        intervalMin: await getInterval(), lastUpload
+      };
     }
 
     case 'connect': {
@@ -342,9 +361,17 @@ async function handle(msg) {
       return { ok: true, deviceName: await getDeviceName() };
     }
 
+    case 'setInterval': {
+      const min = Number(msg.minutes);
+      if (!INTERVALS.includes(min)) throw new Error('Pick one of the listed intervals');
+      await chrome.storage.local.set({ intervalMin: min });
+      return { ok: true, intervalMin: min };
+    }
+
     case 'saveNow': {
       const tab = await findGameTab();
       if (!tab) throw new Error('Open Cookie Clicker first');
+      await forceNextUpload();
       await sendToGame(tab.id, { type: 'saveNow' });
       return { ok: true };
     }
@@ -353,9 +380,11 @@ async function handle(msg) {
       const tab = await findGameTab();
       if (!tab) throw new Error('Open Cookie Clicker first');
       const code = (await (await drive(`${API}/files/${encodeURIComponent(msg.id)}?alt=media`)).text()).trim();
-      await sendToGame(tab.id, { type: 'load', code });
-      // the game re-saves right after loading; don't skip that upload as a duplicate
+      // the game re-saves right after loading: upload it even if it matches the
+      // last upload or the interval hasn't passed (set before the game re-saves)
       await chrome.storage.local.remove('lastHash');
+      await forceNextUpload();
+      await sendToGame(tab.id, { type: 'load', code });
       return { ok: true };
     }
   }
