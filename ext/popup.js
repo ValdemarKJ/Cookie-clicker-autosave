@@ -7,6 +7,26 @@ const dateFmt = new Intl.DateTimeFormat(undefined, {
 });
 
 let gameOpen = false;
+let backup = { mode: 'every', n: 1 };
+let lastUpload = 0;
+let savesSince = 0;
+
+// Rough length of history the 10 kept saves cover. The game saves about once a minute.
+function spanText(b) {
+  const total = 10 * (b.mode === 'every' ? 1 : b.n);
+  return total < 60 ? `about ${total} minutes` : total < 2880 ? `about ${+(total / 60).toFixed(1)} hours` : `about ${+(total / 1440).toFixed(1)} days`;
+}
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+function backupText(b) {
+  if (b.mode === 'minutes') return `at most every ${plural(b.n, 'minute')}`;
+  if (b.mode === 'saves' && b.n > 1) return `on every ${b.n}${ordinal(b.n)} game save`;
+  return 'on every game save';
+}
+function ordinal(n) {
+  const t = n % 100;
+  if (t >= 11 && t <= 13) return 'th';
+  return { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th';
+}
 
 function ago(t) {
   const s = Math.round((Date.now() - t) / 1000);
@@ -55,6 +75,12 @@ async function refreshStatus() {
   const r = await send({ type: 'status' });
   const st = (r && r.status) || {};
   gameOpen = !!r.gameOpen;
+  backup = r.backup || backup;
+  lastUpload = r.lastUpload || 0;
+  savesSince = r.savesSince || 0;
+  $('recentHint').textContent = backup.mode !== 'every' && backup.n > 1
+    ? `Your 10 newest saves, backed up ${backupText(backup)} (${spanText(backup)} of history). Older ones are deleted. ★ a save to keep it forever.`
+    : 'Your 10 newest saves. Older ones are deleted. ★ a save to keep it forever.';
   $('connect').hidden = !st.needsAuth && !!(st.lastSave || st.connected);
   $('connect').textContent = st.connected ? 'Reconnect Google Drive' : 'Connect Google Drive';
   $('saveNow').disabled = !gameOpen;
@@ -62,7 +88,17 @@ async function refreshStatus() {
 
   if (st.needsAuth) setStatus('Not connected to Google Drive. Click Connect.', 'warn');
   else if (st.error && (!st.lastSave || st.error.time > st.lastSave.time)) setStatus(`Last upload failed: ${st.error.msg}`, 'err');
-  else if (st.lastSave) setStatus(`Last cloud save ${ago(st.lastSave.time)} ✓`, 'ok');
+  else if (st.lastSave) {
+    let text = `Last cloud save ${ago(st.lastSave.time)} ✓`;
+    if (gameOpen && backup.mode === 'minutes' && backup.n > 1) {
+      const left = Math.ceil((lastUpload + backup.n * 60000 - Date.now()) / 60000);
+      text += left > 1 ? ` · next in ~${left} min` : ' · next at the next game save';
+    } else if (gameOpen && backup.mode === 'saves' && backup.n > 1) {
+      const left = Math.max(1, backup.n - savesSince);
+      text += left > 1 ? ` · next in ${left} game saves` : ' · next at the next game save';
+    }
+    setStatus(text, 'ok');
+  }
   else setStatus(gameOpen ? 'Waiting for the game to save…' : 'Open Cookie Clicker to start saving.');
 }
 
@@ -176,9 +212,25 @@ async function refreshLists() {
 
 let folderUrl = null;
 
+function showBackup(b) {
+  $('backupMode').value = b.mode;
+  $('backupN').hidden = $('backupSave').hidden = b.mode === 'every';
+  if (b.mode !== 'every') {
+    $('backupN').max = b.mode === 'minutes' ? 1440 : 1000;
+    $('backupN').title = b.mode === 'minutes' ? 'Minutes between backups' : 'Game saves per backup';
+  }
+  $('backupHint').textContent = b.mode === 'every' || b.n === 1
+    ? 'Every autosave (about once a minute), Ctrl+S and Save now is uploaded. Your 10 newest saves cover about the last 10 minutes.'
+    : `Backing up ${backupText(b)}, so your 10 newest saves cover ${spanText(b)} and you can go further back (handy for gardening). ` +
+      'Save now always uploads straight away. Progress since the last backup isn\'t in Drive yet.';
+}
+
 async function loadSettings() {
   const st = await send({ type: 'status' });
   $('deviceInput').value = st.deviceName || '';
+  backup = st.backup || backup;
+  $('backupN').value = backup.mode === 'every' ? '' : backup.n;
+  showBackup(backup);
   const r = await send({ type: 'folderInfo' });
   if (r.ok) { $('folderInput').value = r.folder.name; folderUrl = r.folder.url; }
 }
@@ -203,6 +255,30 @@ $('openFolder').onclick = async () => {
   }
   chrome.tabs.create({ url: folderUrl });
 };
+
+async function saveBackup(wanted) {
+  const r = await send({ type: 'setBackup', backup: wanted });
+  if (!r.ok) return setStatus(r.error, 'err');
+  backup = r.backup;
+  showBackup(backup);
+  setStatus(`Backing up ${backupText(backup)} ✓`, 'ok');
+  refreshStatus();
+}
+
+$('backupMode').onchange = () => {
+  const mode = $('backupMode').value;
+  if (mode === 'every') return saveBackup({ mode });
+  // suggest a sensible number; the user confirms with Save or Enter
+  if (mode !== backup.mode) $('backupN').value = mode === 'minutes' ? 10 : 5;
+  showBackup({ mode, n: Number($('backupN').value) });
+  $('backupHint').textContent = mode === 'minutes'
+    ? 'Type how many minutes to wait between backups, then click Save.'
+    : 'Type how many game saves (about one a minute) per backup, then click Save.';
+  $('backupN').focus();
+  $('backupN').select();
+};
+$('backupSave').onclick = () => saveBackup({ mode: $('backupMode').value, n: $('backupN').value });
+$('backupN').onkeydown = (e) => { if (e.key === 'Enter') $('backupSave').click(); };
 
 $('deviceSave').onclick = async () => {
   const r = await send({ type: 'setDevice', name: $('deviceInput').value });

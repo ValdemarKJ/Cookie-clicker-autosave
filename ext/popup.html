@@ -29,7 +29,7 @@
     </nav>
 
     <section id="tab-recent" class="panel">
-      <p class="hint">Your 10 newest saves. Older ones are deleted. ★ a save to keep it forever.</p>
+      <p class="hint" id="recentHint">Your 10 newest saves. Older ones are deleted. ★ a save to keep it forever.</p>
       <ul id="recentList" class="list"><li class="empty">—</li></ul>
     </section>
 
@@ -39,6 +39,20 @@
     </section>
 
     <section id="tab-settings" class="panel" hidden>
+      <label class="field">
+        <span>Back up to Drive</span>
+        <div class="row">
+          <select id="backupMode">
+            <option value="every">Every game save (about once a minute)</option>
+            <option value="minutes">At most every … minutes</option>
+            <option value="saves">Every … game saves</option>
+          </select>
+          <input id="backupN" type="number" min="1" step="1" hidden>
+          <button id="backupSave" class="fancy small" hidden>Save</button>
+        </div>
+      </label>
+      <p class="hint" id="backupHint"></p>
+
       <label class="field">
         <span>Drive folder</span>
         <div class="row">

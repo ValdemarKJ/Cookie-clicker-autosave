@@ -5,7 +5,7 @@
 <h1 align="center">Cookie Cloud Saves</h1>
 
 <p align="center">
-  A Chrome extension that backs up your <a href="https://orteil.dashnet.org/cookieclicker/">Cookie Clicker</a> save to your own Google Drive every time the game saves.
+  A Chrome extension that backs up your <a href="https://orteil.dashnet.org/cookieclicker/">Cookie Clicker</a> save to your own Google Drive every time the game saves, or as often as you choose.
 </p>
 
 <p align="center"><a href="https://chromewebstore.google.com/detail/dohjdnjonliflgebkeiakhlcpbifgkmh"><b>➜ Get it on the Chrome Web Store</b></a></p>
@@ -14,7 +14,8 @@
 
 ## Features
 
-- **Automatic backups.** Your save is uploaded whenever the game saves. That's the autosave every 60 seconds, Ctrl+S, the Save button in Options, or **Save now** in the popup.
+- **Automatic backups.** By default your save is uploaded whenever the game saves. That's the autosave every 60 seconds, Ctrl+S, the Save button in Options, or **Save now** in the popup.
+- **Choose how often it backs up.** Every game save (about once a minute), at most every N minutes, or on every Nth game save. Longer gaps make your 10 saves reach further back, which helps when you only notice a problem (like a dead garden plant) later. **Save now** always uploads straight away.
 - **Keeps your 10 newest saves.** Older ones are cleaned up automatically, so the folder never grows.
 - **Favourites.** Star a save to keep it forever. Favourites have their own tab and are never deleted.
 - **Rename saves.** Give important saves a name like "Before first ascension". The name also shows in Google Drive.
@@ -74,7 +75,7 @@ Notes:
 
 1. Open [Cookie Clicker](https://orteil.dashnet.org/cookieclicker/) and click the cookie icon in Chrome's toolbar.
 2. Click **Connect Google Drive** and allow access.
-3. Play. Every time the game saves, a copy goes to a Drive folder called **Cookie Clicker Cloud Saves**.
+3. Play. Every time the game saves, a copy goes to a Drive folder called **Cookie Clicker Cloud Saves**. To back up less often, change **Back up to Drive** in the Settings tab.
 
 The popup has three tabs:
 
@@ -82,7 +83,7 @@ The popup has three tabs:
 |---|---|
 | **Recent** | Your 10 newest saves. ☆ marks a favourite, ✎ renames a save, **Load** restores it. |
 | **Favourites** | Starred saves. They are never deleted. |
-| **Settings** | The Drive folder's name or location, and this device's name. |
+| **Settings** | How often to back up (every game save, every N minutes, or every N game saves), the Drive folder's name or location, and this device's name. |
 
 Loading a save replaces your current progress, so the extension asks you to confirm first. You can also open any save file in Drive and paste its contents into the game's **Options → Import save**.
 
@@ -90,6 +91,7 @@ Loading a save replaces your current progress, so the extension asks you to conf
 
 - Only the web version at `orteil.dashnet.org/cookieclicker` (including `/beta`) is supported, not the Steam version.
 - Only Chrome is supported. Other Chromium browsers don't support Chrome's Google sign-in API (`chrome.identity.getAuthToken`).
+- If you back up less often than every game save, progress made since the last backup isn't in Drive yet. Click **Save now** before closing the game if you want it backed up.
 - Saves pushed out of your 10 newest are deleted permanently, not moved to the Drive trash. Star anything you want to keep.
 - If you remove a save from favourites and it's older than your 10 newest, it will be deleted at the next save.
 - To remove the extension's access to your Drive, go to [Google Account → Third-party connections](https://myaccount.google.com/connections).
